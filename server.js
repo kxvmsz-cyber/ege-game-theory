@@ -22,7 +22,29 @@ for (const name of ['index.html', 'theory.html', 'tasks.html', 'random.html', 'q
 
 app.disable('x-powered-by');
 app.use(express.json({ limit: '50kb' }));
-app.use(express.static(publicDir));
+
+// Раздаём АКТУАЛЬНЫЕ файлы из корня проекта (где их редактируют в VS Code).
+// В предыдущей версии Express читал копию из public/, созданную при npm start.
+// После правки js/articles.js браузер мог показывать старую версию вплоть до
+// перезапуска сервера — из-за этого кнопка лайка казалась неисправной.
+const noCache = res => res.setHeader('Cache-Control', 'no-store');
+for (const name of ['assets', 'css', 'js']) {
+  app.use(`/${name}`, express.static(path.join(ROOT, name), { setHeaders: noCache }));
+}
+const pages = ['index.html', 'theory.html', 'tasks.html', 'random.html', 'quiz.html', 'results.html'];
+for (const page of pages) {
+  app.get(`/${page}`, (req, res) => {
+    noCache(res);
+    res.sendFile(path.join(ROOT, page));
+  });
+}
+app.get('/', (req, res) => {
+  noCache(res);
+  res.sendFile(path.join(ROOT, 'index.html'));
+});
+// Папка public/ остаётся для демонстрации ПР8, но не используется как
+// основной источник редактируемых файлов.
+app.use(express.static(publicDir, { setHeaders: noCache }));
 
 // Подписываем cookie, чтобы нельзя было просто вписать любой идентификатор.
 // Важно: без учётных записей это ограничение одного лайка НА БРАУЗЕР,
@@ -99,17 +121,31 @@ app.post('/api/posts', route(async (req, res) => {
   res.status(201).json(post);
 }));
 
-// PATCH /api/posts/:id/like — повторный лайк не засчитывается (ПР9).
+// ПР9–10: поставленный лайк можно снять; повторный одинаковый запрос не накручивает счётчик.
+// PATCH /api/posts/:id/like, тело: { "liked": true } или { "liked": false }.
 app.patch('/api/posts/:id/like', route(async (req, res) => {
   const id = parseId(req.params.id);
   if (!id) return res.status(400).json({ error: 'Неверный ID' });
+  if (typeof req.body?.liked !== 'boolean') {
+    return res.status(400).json({ error: 'Передайте liked: true или false' });
+  }
   const post = await get('SELECT id FROM posts WHERE id = ?', [id]);
   if (!post) return res.status(404).json({ error: 'Публикация не найдена' });
-  const inserted = await run(
-    'INSERT OR IGNORE INTO post_likes (post_id, visitor_id) VALUES (?, ?)', [id, req.visitorId]);
+
+  // Первое нажатие — INSERT; второе — DELETE.
+  // PRIMARY KEY (post_id, visitor_id) не позволяет засчитать один лайк дважды.
+  const changed = req.body.liked
+    ? await run('INSERT OR IGNORE INTO post_likes (post_id, visitor_id) VALUES (?, ?)', [id, req.visitorId])
+    : await run('DELETE FROM post_likes WHERE post_id = ? AND visitor_id = ?', [id, req.visitorId]);
+
+  // Количество голосов всегда пересчитываем по фактическим записям.
   await run('UPDATE posts SET likes = (SELECT COUNT(*) FROM post_likes WHERE post_id = ?) WHERE id = ?', [id, id]);
-  const updated = await get('SELECT likes FROM posts WHERE id = ?', [id]);
-  res.json({ liked: true, likes: updated.likes, alreadyLiked: inserted.changes === 0 });
+  // Возвращаем реальное состояние БД, а не просто желаемое состояние из запроса.
+  const updated = await get(`SELECT p.likes,
+    EXISTS(SELECT 1 FROM post_likes WHERE post_id = p.id AND visitor_id = ?) AS liked
+    FROM posts p WHERE p.id = ?`, [req.visitorId, id]);
+  res.set('Cache-Control', 'no-store');
+  res.json({ liked: Boolean(updated.liked), likes: updated.likes, changed: changed.changes > 0 });
 }));
 
 // DELETE /api/posts/:id — автор может удалить свою публикацию (доп. ПР8).

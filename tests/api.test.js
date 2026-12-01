@@ -46,14 +46,39 @@ test('ПР8–10: статьи, лайки, сохранение, права н�
     const posts = await first.json();
     assert.equal(posts.length, 3);
 
-    let res = await fetch(`${base}/api/posts/1/like`, { method: 'PATCH', headers: auth });
+    // Первое нажатие ставит лайк, повторный идентичный запрос не накручивает его.
+    const likeHeaders = { ...auth, 'Content-Type': 'application/json' };
+    const setLike = (liked) => fetch(`${base}/api/posts/1/like`, {
+      method: 'PATCH', headers: likeHeaders, body: JSON.stringify({ liked })
+    });
+    let res = await setLike(true);
     assert.equal(res.status, 200);
-    assert.equal((await res.json()).likes, 1);
+    assert.deepEqual(await res.json(), { liked: true, likes: 1, changed: true });
+    res = await setLike(true);
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { liked: true, likes: 1, changed: false });
+
+    // Второе нажатие снимает лайк. После F5 сервер вернёт liked = 0.
+    res = await setLike(false);
+    assert.deepEqual(await res.json(), { liked: false, likes: 0, changed: true });
+    res = await fetch(`${base}/api/posts/1`, { headers: auth });
+    const afterUnlike = await res.json();
+    assert.equal(afterUnlike.likes, 0);
+    assert.equal(afterUnlike.liked, 0);
+    res = await setLike(false);
+    assert.deepEqual(await res.json(), { liked: false, likes: 0, changed: false });
+
+    // Можно поставить лайк заново, но не дважды одновременно.
+    res = await setLike(true);
+    assert.deepEqual(await res.json(), { liked: true, likes: 1, changed: true });
+    res = await fetch(`${base}/api/posts/1`);
+    const otherVisitor = await res.json();
+    assert.equal(otherVisitor.likes, 1, 'общий счётчик доступен всем');
+    assert.equal(otherVisitor.liked, 0, 'другой браузер ещё не оценивал статью');
+
+    // Нельзя отправлять некорректное состояние лайка.
     res = await fetch(`${base}/api/posts/1/like`, { method: 'PATCH', headers: auth });
-    assert.equal(res.status, 200);
-    const second = await res.json();
-    assert.equal(second.likes, 1, 'повторный лайк не засчитывается');
-    assert.equal(second.alreadyLiked, true);
+    assert.equal(res.status, 400);
 
     const newPost = { title: 'Пробный совет для ЕГЭ', text: 'Надо сначала выписать все возможные ходы, затем определить выигрышные позиции.', tags: '#Python #ЕГЭ' };
     res = await fetch(`${base}/api/posts`, {

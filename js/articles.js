@@ -1,4 +1,4 @@
-// ПР4: лайки без накрутки, сворачивание текста.
+// ПР4: переключаемые лайки без накрутки, сворачивание текста.
 // ПР5: динамические публикации и живой поиск.
 // ПР7: форма публикации, валидация, localStorage для статической версии.
 // ПР9–10: async/await + Fetch API + сохранение в SQLite на Express-сервере.
@@ -66,7 +66,7 @@ function useLocalData() {
   allArticles = Array.isArray(stored) ? stored : initialArticles.map(x => ({ ...x }));
   const liked = readJson(LIKES_KEY, []);
   likedIds = new Set(Array.isArray(liked) ? liked.map(String) : []);
-  modeNotice.textContent = 'Режим GitHub Pages / Live Server: статьи и лайки сохраняются только в вашем браузере. Повторный лайк одной статьи не засчитывается.';
+  modeNotice.textContent = 'Режим GitHub Pages / Live Server: статьи и лайки сохраняются только в вашем браузере. Нажмите на сердечко ещё раз, чтобы снять свой лайк.';
   renderFiltered();
 }
 
@@ -75,6 +75,7 @@ async function loadArticlesFromServer() {
   try {
     const response = await fetch('/api/posts', {
       headers: { Accept: 'application/json' },
+      cache: 'no-store',
       credentials: 'same-origin'
     });
     if (!response.ok || !(response.headers.get('content-type') || '').includes('application/json')) {
@@ -84,7 +85,7 @@ async function loadArticlesFromServer() {
     if (!Array.isArray(posts)) throw new Error('Неверный формат API');
     dataMode = 'server';
     allArticles = posts;
-    modeNotice.textContent = 'Серверный режим: общие публикации и лайки хранятся в SQLite. Каждый браузер может поставить одной статье только один лайк.';
+    modeNotice.textContent = 'Серверный режим: общие публикации и лайки хранятся в SQLite. Лайк можно поставить и снять; в SQLite учитывается не больше одного активного лайка от браузера.';
     renderFiltered();
   } catch (error) {
     console.info('Работа без серверного API:', error.message);
@@ -147,38 +148,56 @@ function renderArticles(articles) {
     const actions = document.createElement('div');
     actions.className = 'publication-actions';
 
-    // И на клиенте, и на сервере лайк учитывается только один раз.
+    // ПР4 + ПР9: один переключатель «нравится / убрать лайк».
+    // Важно: состояние читаем из самой кнопки при КАЖДОМ нажатии,
+    // а не из переменной, которая могла устареть после первого клика.
     const like = document.createElement('button');
     like.className = 'like-btn';
     like.type = 'button';
-    const liked = dataMode === 'server' ? Boolean(article.liked) : likedIds.has(String(article.id));
-    like.disabled = liked;
-    like.classList.toggle('liked', liked);
-    like.textContent = `${liked ? '♥ Вы оценили' : '♡ Нравится'} (${Number(article.likes || 0)})`;
-    like.setAttribute('aria-label', `Оценить публикацию «${article.title}»`);
+
+    function updateLikeButton() {
+      const liked = dataMode === 'server'
+        ? Boolean(article.liked)
+        : likedIds.has(String(article.id));
+      const count = Math.max(0, Number(article.likes) || 0);
+      like.classList.toggle('liked', liked);
+      like.setAttribute('aria-pressed', String(liked));
+      like.setAttribute('aria-label', `${liked ? 'Убрать лайк с' : 'Поставить лайк'} публикации «${article.title}»`);
+      like.textContent = `${liked ? '♥ Убрать лайк' : '♡ Нравится'} (${count})`;
+    }
+
+    updateLikeButton();
     like.addEventListener('click', async () => {
+      // Не допускаем параллельных запросов от серии быстрых нажатий.
       if (like.disabled) return;
-      like.disabled = true; // защита от двойного быстрого нажатия
-      if (dataMode === 'server') {
-        try {
+      like.disabled = true;
+      const nextLiked = like.getAttribute('aria-pressed') !== 'true';
+
+      try {
+        if (dataMode === 'server') {
           const response = await fetch(`/api/posts/${article.id}/like`, {
-            method: 'PATCH', credentials: 'same-origin'
+            method: 'PATCH',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ liked: nextLiked })
           });
           const result = await response.json();
-          if (!response.ok) throw new Error(result.error || 'Ошибка сервера');
-          article.liked = true;
-          article.likes = result.likes;
-          renderFiltered();
-        } catch (error) {
-          like.disabled = false;
-          modeNotice.textContent = 'Не удалось сохранить лайк на сервере: ' + error.message;
+          if (!response.ok) throw new Error(result.error || `Ошибка HTTP ${response.status}`);
+          article.liked = Boolean(result.liked);
+          article.likes = Number(result.likes);
+        } else {
+          if (nextLiked) likedIds.add(String(article.id));
+          else likedIds.delete(String(article.id));
+          article.likes = Math.max(0, Number(article.likes || 0) + (nextLiked ? 1 : -1));
+          saveLocal();
         }
-      } else {
-        if (likedIds.has(String(article.id))) return;
-        likedIds.add(String(article.id));
-        article.likes = Number(article.likes || 0) + 1;
-        saveLocal();
-        renderFiltered();
+        // Меняем кнопку на месте, не пересоздавая карточку и обработчик.
+        updateLikeButton();
+      } catch (error) {
+        modeNotice.textContent = `Не удалось изменить лайк: ${error.message}. Если открыт localhost:3000, перезапустите npm.cmd start и обновите страницу Ctrl + Shift + R.`;
+      } finally {
+        like.disabled = false;
       }
     });
     actions.append(like);

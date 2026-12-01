@@ -1173,3 +1173,10 @@ body.dark-theme .form-message { color:#d5b2ff; }
 body.dark-theme .storage-mode { background:#382750; color:#f3e5ff; }
 body.dark-theme .delete-post-btn { background:#493047; color:#ffd0df; border-color:#865071; }
 @media (max-width:480px) { .publication-actions { width:100%; } .article-form h3 { font-size:19px; } }
+
+/* ПР4: сердечко переключает состояние — его можно нажать повторно. */
+.like-btn { transition: background-color .2s, border-color .2s, transform .2s; }
+.like-btn:hover:not(:disabled) { transform: translateY(-1px); border-color: #9c64eb; }
+.like-btn:focus-visible { outline: 3px solid #aa84f4; outline-offset: 3px; }
+.like-btn.liked { background: #e9d9ff; border-color: #ad7be3; color: #6925a5; }
+body.dark-theme .like-btn.liked { background: #664080; border-color: #a376db; color: #fff; }
