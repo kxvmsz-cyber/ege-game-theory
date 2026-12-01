@@ -1139,3 +1139,37 @@ body.dark-theme .no-results {
 body.dark-theme .lead, body.dark-theme .section-head p, body.dark-theme .page-intro p {
   color:#d6cae4;
 }
+
+/* ПР7: форма создания публикации. Поддержка светлой и тёмной тем. */
+.article-form {
+  background:#fff;
+  border:1px solid var(--line);
+  box-shadow:var(--shadow);
+  padding:clamp(18px,3vw,26px);
+  border-radius:16px;
+  margin-bottom:22px;
+}
+.article-form h3 { margin:0 0 7px; font-size:22px; }
+.article-form .form-hint { color:var(--muted); font-size:14px; margin:0 0 20px; }
+.form-group { margin:0 0 16px; }
+.form-group label { display:block; font-size:14px; font-weight:800; margin:0 0 6px; }
+.form-group input, .form-group textarea {
+  box-sizing:border-box; display:block; width:100%; min-width:0;
+  border:1px solid #d6c5eb; color:#241d2c; background:#fff;
+  border-radius:12px; padding:12px 14px; font:inherit; font-size:15px;
+}
+.form-group textarea { min-height:115px; resize:vertical; }
+.submit-btn { width:100%; }
+.form-message { min-height:1.6em; color:#6b32c3; font-size:14px; margin:12px 0 0; }
+.storage-mode { font-size:13px; padding:12px 14px; color:#5b3493; background:#ede4fb; border-radius:12px; margin:0 0 18px; }
+.publication-actions { display:flex; gap:9px; flex-wrap:wrap; align-items:center; }
+.like-btn:disabled { cursor:default; opacity:.87; }
+.like-btn.liked { background:#e9d9ff; border-color:#c3a2eb; }
+.delete-post-btn { border:1px solid #ead3db; background:#fff7fa; color:#a03c64; padding:9px 12px; border-radius:10px; cursor:pointer; font:inherit; font-size:12px; font-weight:700; }
+.delete-post-btn:disabled { opacity:.5; cursor:not-allowed; }
+body.dark-theme .article-form { background:#292134; border-color:#4a3d58; color:#f4ecff; }
+body.dark-theme .form-group input,body.dark-theme .form-group textarea { background:#201a2b; color:#f4e8ff; border-color:#70578c; }
+body.dark-theme .form-message { color:#d5b2ff; }
+body.dark-theme .storage-mode { background:#382750; color:#f3e5ff; }
+body.dark-theme .delete-post-btn { background:#493047; color:#ffd0df; border-color:#865071; }
+@media (max-width:480px) { .publication-actions { width:100%; } .article-form h3 { font-size:19px; } }

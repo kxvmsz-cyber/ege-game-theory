@@ -1,3 +1,10 @@
+# Библиотеки и локальные данные не загружать на GitHub
+node_modules/
+public/
+data/
+*.db
+*.db-shm
+*.db-wal
 .DS_Store
 Thumbs.db
 .vscode/
